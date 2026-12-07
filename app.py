@@ -510,7 +510,7 @@ def matriz_excel():
     ws.cell(row=row, column=11, value=f"=SUM(K4:K{row-1})").font = Font(bold=True, color="FF0000")
 
     for col in range(1, 13):
-        ws.column_dimensions[get_column_letter(col)].width = 48
+        ws.column_dimensions[get_column_letter(col)].width = 30
     ws.column_dimensions["C"].width = 48
     ws.column_dimensions["J"].width = 42
     ws.column_dimensions["L"].width = 55
@@ -900,9 +900,7 @@ def informe():
     html += "<h3>Plan de Mejoras y Supervisión</h3><p>Ver Menú Plan Mejoras y Supervisor para resultados de verificación.</p><button onclick='window.print()' class='btn'>🖨️ Imprimir / PDF</button> <a href='/matriz/excel' class='btn btn-gold'>⬇️ Descargar Matriz Excel</a></div>"
     return render(html)
 
+
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 10000))
     app.run(host="0.0.0.0", port=port)
-
-
-    
