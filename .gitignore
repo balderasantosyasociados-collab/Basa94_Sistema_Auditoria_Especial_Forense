@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+*.db
+*.sqlite3
+evidencias_v6/
+evidencias/
+.env
+venv/
+.DS_Store
