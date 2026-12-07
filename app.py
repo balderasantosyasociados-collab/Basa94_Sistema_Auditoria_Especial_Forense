@@ -510,12 +510,397 @@ def matriz_excel():
     ws.cell(row=row, column=11, value=f"=SUM(K4:K{row-1})").font = Font(bold=True, color="FF0000")
 
     for col in range(1, 13):
-        ws.column_dimensions[get_column_letter(col)].width = 48
-    ws.column_dimensions["C"].width =
+        ws.column_dimensions[get_column_letter(col)].width = 30
+    ws.column_dimensions["C"].width = 48
+    ws.column_dimensions["J"].width = 42
+    ws.column_dimensions["L"].width = 55
 
-ws.column_dimensions["C"].width = 48
+    thin = Side(style="thin", color="B0B0B0")
+    border = Border(left=thin, right=thin, top=thin, bottom=thin)
+    for r_ in ws.iter_rows(min_row=3, max_row=row):
+        for cell in r_:
+            cell.alignment = Alignment(vertical="top", wrap_text=True)
+            cell.border = border
+
+    ws.freeze_panes = "A4"
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.page_setup.orientation = "landscape"
+    ws.page_setup.paperSize = ws.PAPERSIZE_A3
+    ws.page_setup.fitToWidth = 1
+    ws.print_title_rows = "1:3"
+
+    # HOJA 2 - LLENADO
+    ws2 = wb.create_sheet("LLENADO - Completar Matriz")
+    ws2.merge_cells("A1:L1")
+    ws2["A1"] = "HOJA DE LLENADO - COMPLETE LA MATRIZ CONSERVANDO LOS DATOS YA EXISTENTES - No borre las filas ya llenas, agregue abajo"
+    ws2["A1"].font = Font(bold=True, size=12, color="0B2C4A")
+    for col, h in enumerate(headers, start=1):
+        c = ws2.cell(row=3, column=col, value=h)
+        c.fill = PatternFill("solid", fgColor="FFD700")
+        c.font = Font(bold=True, color="0B2C4A")
+        c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    ws2.row_dimensions[3].height = 45
+
+    row2 = 4
+    for r in db.execute("SELECT * FROM hallazgos ORDER BY id"):
+        vals = [
+            r["capitulo"],
+            r["titulo"],
+            r["condicion"],
+            r["criterio1"],
+            r["criterio2"],
+            r["criterio3"],
+            r["criterio4"],
+            r["causa"],
+            r["efecto_riesgo"],
+            r["recomendacion"],
+            r["monto"],
+            r["transcripcion_textual"],
+        ]
+        for col, v in enumerate(vals, start=1):
+            cell = ws2.cell(row=row2, column=col, value=v)
+            cell.fill = PatternFill("solid", fgColor="E8F5E9")
+        ws2.row_dimensions[row2].height = 90
+        row2 += 1
+
+    for extra in range(20):
+        for col in range(1, 13):
+            ws2.cell(row=row2, column=col).fill = PatternFill("solid", fgColor="FFFDE7")
+        c_new = ws2.cell(row=row2, column=2, value=f"[Nuevo Hallazgo {extra+1} - Complete aquí]")
+        c_new.font = Font(italic=True, color="999999")
+        ws2.row_dimensions[row2].height = 60
+        row2 += 1
+
+    for col in range(1, 13):
+        ws2.column_dimensions[get_column_letter(col)].width = 30
+    ws2.column_dimensions["C"].width = 48
+    ws2.column_dimensions["L"].width = 55
+    ws2.freeze_panes = "A4"
+    ws2.sheet_properties.pageSetUpPr.fitToPage = True
+    ws2.page_setup.orientation = "landscape"
+    ws2.page_setup.fitToWidth = 1
+
+    # HOJA 3 - PLAN MEJORAS
+    ws3 = wb.create_sheet("Plan de Mejoras")
+    ws3.merge_cells("A1:G1")
+    ws3["A1"] = "PLAN DE MEJORAS A CORREGIR - Seguimiento"
+    ws3["A1"].font = Font(bold=True, size=12, color="0B2C4A")
+    h3 = [
+        "HALLAZGO",
+        "ACCIÓN DE MEJORA",
+        "RESPONSABLE",
+        "FECHA COMPROMISO",
+        "ESTADO",
+        "% AVANCE",
+        "OBSERVACIÓN SUPERVISOR",
+    ]
+    for col, h in enumerate(h3, start=1):
+        c = ws3.cell(row=3, column=col, value=h)
+        c.fill = PatternFill("solid", fgColor="0B2C4A")
+        c.font = Font(bold=True, color="FFFFFF")
+    r3 = 4
+    for m in db.execute("SELECT * FROM plan_mejoras"):
+        ws3.cell(row=r3, column=1, value=m["hallazgo_titulo"])
+        ws3.cell(row=r3, column=2, value=m["accion_mejora"])
+        ws3.cell(row=r3, column=3, value=m["responsable"])
+        ws3.cell(row=r3, column=4, value=m["fecha_compromiso"])
+        ws3.cell(row=r3, column=5, value=m["estado_mejora"])
+        ws3.cell(row=r3, column=6, value=m["porcentaje_avance"])
+        ws3.cell(row=r3, column=7, value=m["observacion_supervisor"])
+        r3 += 1
+    for col in range(1, 8):
+        ws3.column_dimensions[get_column_letter(col)].width = 28
+
+    # HOJA 4 - SATISFACCIÓN + SUPERVISIÓN
+    ws4 = wb.create_sheet("Satisfacción y Supervisión")
+    ws4.merge_cells("A1:E1")
+    ws4["A1"] = "REPORTE DE SATISFACCIÓN Y RESULTADOS SUPERVISOR"
+    ws4["A1"].font = Font(bold=True, size=12, color="0B2C4A")
+    for col, title_col in enumerate(
+        ["Encuestado", "Satisfacción General", "Promedio /5", "Comentario", "Fecha"],
+        start=1,
+    ):
+        c = ws4.cell(row=3, column=col, value=title_col)
+        c.fill = PatternFill("solid", fgColor="0B2C4A")
+        c.font = Font(bold=True, color="FFFFFF")
+    r4 = 4
+    for s in db.execute("SELECT * FROM satisfaccion"):
+        prom = round(
+            (
+                s["claridad_informe"]
+                + s["trato_auditor"]
+                + s["tiempo_respuesta"]
+                + s["utilidad_recomendaciones"]
+            )
+            / 4,
+            1,
+        )
+        ws4.cell(row=r4, column=1, value=s["encuestado"])
+        ws4.cell(row=r4, column=2, value=s["satisfaccion_general"])
+        ws4.cell(row=r4, column=3, value=prom)
+        ws4.cell(row=r4, column=4, value=s["comentario"])
+        ws4.cell(row=r4, column=5, value=s["fecha"])
+        r4 += 1
+
+    r4 += 2
+    ws4.cell(row=r4, column=1, value="SUPERVISIÓN - VERIFICACIÓN DE MEJORAS").font = Font(bold=True)
+    r4 += 1
+    for col, title_col in enumerate(
+        ["Supervisor", "¿Cumple?", "Verificación", "Resultado", "Fecha"], start=1
+    ):
+        c = ws4.cell(row=r4, column=col, value=title_col)
+        c.fill = PatternFill("solid", fgColor="FFD700")
+        c.font = Font(bold=True)
+    r4 += 1
+    for sup in db.execute("SELECT * FROM supervision"):
+        ws4.cell(row=r4, column=1, value=sup["supervisor"])
+        ws4.cell(row=r4, column=2, value=sup["cumple"])
+        ws4.cell(row=r4, column=3, value=sup["verificacion"])
+        ws4.cell(row=r4, column=4, value=sup["resultado"])
+        ws4.cell(row=r4, column=5, value=sup["fecha"])
+        r4 += 1
+
+    for col in range(1, 6):
+        ws4.column_dimensions[get_column_letter(col)].width = 30
+
+    out = io.BytesIO()
+    wb.save(out)
+    out.seek(0)
+    return send_file(
+        out,
+        as_attachment=True,
+        download_name="Matriz_CCRD_V6_Por_Hallazgo.xlsx",
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+
+
+# ============ PLAN MEJORAS ============
+@app.route("/plan_mejoras", methods=["GET"])
+def plan_mejoras():
+    db = get_db()
+    rows = db.execute("SELECT * FROM plan_mejoras ORDER BY id DESC").fetchall()
+    html = guia(
+        "PLAN DE MEJORAS: Por cada hallazgo, qué se va a corregir, quién lo hace, cuándo, con qué evidencia. El supervisor luego verifica si realmente se aplicó."
+    )
+    html += "<div class='card'><h3>🛠️ PLAN DE MEJORAS A CORREGIR</h3><a href='/plan_mejoras/nuevo' class='btn'>+ Nueva Acción de Mejora</a><table><tr><th>Hallazgo</th><th>Acción Mejora</th><th>Responsable</th><th>Fecha Compromiso</th><th>Estado</th><th>% Avance</th><th>Obs. Supervisor</th><th>Acción</th></tr>"
+    for r in rows:
+        html += f"<tr><td>{r['hallazgo_titulo']}</td><td>{r['accion_mejora']}</td><td>{r['responsable']}</td><td>{r['fecha_compromiso']}</td><td>{r['estado_mejora']}</td><td>{r['porcentaje_avance']}%</td><td>{r['observacion_supervisor']}</td><td><a href='/plan_mejoras/editar/{r['id']}'>✏️ Actualizar</a> | <a href='/plan_mejoras/borrar/{r['id']}'>🗑️</a></td></tr>"
+    html += "</table></div>"
+    return render(html)
+
+
+@app.route("/plan_mejoras/nuevo", methods=["GET", "POST"])
+@app.route("/plan_mejoras/editar/<int:id>", methods=["GET", "POST"])
+def plan_edit(id=None):
+    db = get_db()
+    hall_id = request.args.get("hallazgo_id")
+    if request.method == "POST":
+        hall_titulo = request.form["hallazgo_titulo"]
+        if id:
+            db.execute(
+                "UPDATE plan_mejoras SET hallazgo_titulo=?,accion_mejora=?,responsable=?,fecha_compromiso=?,fecha_real=?,evidencia_cumplimiento=?,estado_mejora=?,porcentaje_avance=?,observacion_supervisor=? WHERE id=?",
+                (
+                    hall_titulo,
+                    request.form["accion"],
+                    request.form["responsable"],
+                    request.form["fecha_compromiso"],
+                    request.form["fecha_real"],
+                    request.form["evidencia"],
+                    request.form["estado"],
+                    int(request.form["porcentaje"] or 0),
+                    request.form["obs"],
+                    id,
+                ),
+            )
+        else:
+            db.execute(
+                "INSERT INTO plan_mejoras(fecha,hallazgo_id,hallazgo_titulo,accion_mejora,responsable,fecha_compromiso,fecha_real,evidencia_cumplimiento,estado_mejora,porcentaje_avance,observacion_supervisor) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    datetime.datetime.now().strftime("%Y-%m-%d"),
+                    hall_id or 0,
+                    hall_titulo,
+                    request.form["accion"],
+                    request.form["responsable"],
+                    request.form["fecha_compromiso"],
+                    request.form["fecha_real"],
+                    request.form["evidencia"],
+                    request.form["estado"],
+                    int(request.form["porcentaje"] or 0),
+                    request.form["obs"],
+                ),
+            )
+        db.commit()
+        return redirect("/plan_mejoras")
+
+    r = db.execute("SELECT * FROM plan_mejoras WHERE id=?", (id,)).fetchone() if id else None
+    hall = db.execute("SELECT * FROM hallazgos WHERE id=?", (hall_id,)).fetchone() if hall_id else None
+    titulo_pre = hall["titulo"] if hall else (r["hallazgo_titulo"] if r else "")
+
+    def v(k):
+        return r[k] if r and r[k] is not None else ""
+
+    estados = ["Pendiente", "En Proceso", "Cumplida", "No Cumplida", "Vencida"]
+    estado_actual = v("estado_mejora") or "Pendiente"
+    opts_estado = "".join(
+        [f"<option {'selected' if e == estado_actual else ''}>{e}</option>" for e in estados]
+    )
+
+    return render(
+        f"""<div class='card'><h3>Plan de Mejora</h3><form method='POST'>
+    <input name='hallazgo_titulo' placeholder='Hallazgo - Ej: Hallazgo No.1 Fraccionamiento' value='{titulo_pre}' required>
+    <textarea name='accion' placeholder='ACCIÓN DE MEJORA - Qué se va a corregir, cómo'>{v("accion_mejora")}</textarea>
+    <input name='responsable' placeholder='Responsable - Quién lo corrige' value='{v("responsable")}'>
+    <input name='fecha_compromiso' type='date' value='{v("fecha_compromiso")}'>
+    <input name='fecha_real' type='date' value='{v("fecha_real")}'>
+    <input name='evidencia' placeholder='Evidencia de cumplimiento - Ej: Manual aprobado, foto GPS' value='{v("evidencia_cumplimiento")}'>
+    <select name='estado'>{opts_estado}</select>
+    <input name='porcentaje' type='number' min='0' max='100' placeholder='% Avance 0-100' value='{v("porcentaje_avance")}'>
+    <textarea name='obs' placeholder='Observación Supervisor'>{v("observacion_supervisor")}</textarea>
+    <button class='btn'>💾 Guardar Plan Mejora</button></form></div>"""
+    )
+
+
+@app.route("/plan_mejoras/borrar/<int:id>")
+def plan_borrar(id):
+    db = get_db()
+    db.execute("DELETE FROM plan_mejoras WHERE id=?", (id,))
+    db.commit()
+    return redirect("/plan_mejoras")
+
+
+# ============ SATISFACCIÓN ============
+@app.route("/satisfaccion", methods=["GET", "POST"])
+def satisfaccion():
+    db = get_db()
+    if request.method == "POST":
+        vals = (
+            datetime.datetime.now().strftime("%Y-%m-%d"),
+            request.form["encuestado"],
+            request.form["cargo"],
+            int(request.form["claridad"] or 0),
+            int(request.form["trato"] or 0),
+            int(request.form["tiempo"] or 0),
+            int(request.form["utilidad"] or 0),
+            request.form["comentario"],
+            request.form["general"],
+        )
+        db.execute(
+            "INSERT INTO satisfaccion(fecha,encuestado,cargo,claridad_informe,trato_auditor,tiempo_respuesta,utilidad_recomendaciones,comentario,satisfaccion_general) VALUES(?,?,?,?,?,?,?,?,?)",
+            vals,
+        )
+        db.commit()
+        return redirect("/satisfaccion")
+
+    rows = db.execute("SELECT * FROM satisfaccion ORDER BY id DESC").fetchall()
+    prom = db.execute(
+        "SELECT COALESCE(AVG((claridad_informe+trato_auditor+tiempo_respuesta+utilidad_recomendaciones)/4.0),0) p FROM satisfaccion"
+    ).fetchone()["p"]
+    html = f"""{guia("REPORTE DE SATISFACCIÓN: Encuesta al auditado / ciudadano / regidor. Califica claridad del informe, trato del auditor, tiempo de respuesta y utilidad de recomendaciones. El sistema calcula promedio y satisfacción general.")}
+    <div class='card'><h3>😊 REPORTE DE SATISFACCIÓN</h3><p><b>Promedio General: {prom:.1f} / 5.0</b> | Total Encuestas: {len(rows)}</p>
+    <form method='POST'><input name='encuestado' placeholder='Encuestado - Ej: Regidor Juan' required><input name='cargo' placeholder='Cargo'>
+    <label>Claridad del Informe (1-5):</label><select name='claridad'><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option></select>
+    <label>Trato del Auditor (1-5):</label><select name='trato'><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option></select>
+    <label>Tiempo de Respuesta (1-5):</label><select name='tiempo'><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option></select>
+    <label>Utilidad Recomendaciones (1-5):</label><select name='utilidad'><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option></select>
+    <select name='general'><option>Muy Satisfecho</option><option>Satisfecho</option><option>Neutral</option><option>Insatisfecho</option><option>Muy Insatisfecho</option></select>
+    <textarea name='comentario' placeholder='Comentario - Qué mejorar'></textarea><button class='btn'>💾 Guardar Encuesta Satisfacción</button></form></div>
+    <div class='card'><h3>Resultados Satisfacción</h3><table><tr><th>Fecha</th><th>Encuestado</th><th>Claridad</th><th>Trato</th><th>Tiempo</th><th>Utilidad</th><th>Promedio</th><th>General</th><th>Comentario</th><th>Acción</th></tr>"""
+    for r in rows:
+        p = round(
+            (
+                r["claridad_informe"]
+                + r["trato_auditor"]
+                + r["tiempo_respuesta"]
+                + r["utilidad_recomendaciones"]
+            )
+            / 4,
+            1,
+        )
+        html += f"<tr><td>{r['fecha']}</td><td>{r['encuestado']}</td><td>{r['claridad_informe']}</td><td>{r['trato_auditor']}</td><td>{r['tiempo_respuesta']}</td><td>{r['utilidad_recomendaciones']}</td><td>{p}</td><td>{r['satisfaccion_general']}</td><td>{r['comentario']}</td><td><a href='/satisfaccion/borrar/{r['id']}'>🗑️</a></td></tr>"
+    html += "</table></div>"
+    return render(html)
+
+
+@app.route("/satisfaccion/borrar/<int:id>")
+def sat_borrar(id):
+    db = get_db()
+    db.execute("DELETE FROM satisfaccion WHERE id=?", (id,))
+    db.commit()
+    return redirect("/satisfaccion")
+
+
+# ============ SUPERVISOR VERIFICACIÓN ============
+@app.route("/supervision", methods=["GET", "POST"])
+def supervision():
+    db = get_db()
+    if request.method == "POST":
+        mejora_id = int(request.form["mejora_id"] or 0)
+        cumple = request.form["cumple"]
+        db.execute(
+            "INSERT INTO supervision(fecha,supervisor,hallazgo_id,mejora_id,verificacion,cumple,evidencia_verificada,resultado,firma_supervisor) VALUES(?,?,?,?,?,?,?,?,?)",
+            (
+                datetime.datetime.now().strftime("%Y-%m-%d"),
+                request.form["supervisor"],
+                int(request.form["hallazgo_id"] or 0),
+                mejora_id,
+                request.form["verificacion"],
+                cumple,
+                request.form["evidencia"],
+                request.form["resultado"],
+                request.form["firma"],
+            ),
+        )
+        if cumple == "SI" and mejora_id:
+            db.execute(
+                "UPDATE plan_mejoras SET estado_mejora='Cumplida', porcentaje_avance=100 WHERE id=?",
+                (mejora_id,),
+            )
+        db.commit()
+        return redirect("/supervision")
+
+    rows = db.execute("SELECT * FROM supervision ORDER BY id DESC").fetchall()
+    mejoras = db.execute("SELECT * FROM plan_mejoras").fetchall()
+    opts = "".join(
+        [
+            f"<option value='{m['id']}'>{m['hallazgo_titulo']} - {m['accion_mejora'][:50]}</option>"
+            for m in mejoras
+        ]
+    )
+    html = guia(
+        "SUPERVISOR DE VERIFICACIÓN Y APLICACIÓN DE MEJORAS: El supervisor verifica en campo si la mejora realmente se aplicó. No basta con decir que se hizo, debe verificar evidencia. Si cumple, marca SI y el Plan pasa a Cumplida 100%. Si no cumple, queda No Cumplida y se crea seguimiento."
+    )
+    html += "<div class='card'><h3>👁️ SUPERVISOR - VERIFICACIÓN Y APLICACIÓN DE MEJORAS</h3><form method='POST'><input name='supervisor' placeholder='Nombre Supervisor - Ej: Lic. Pedro Baldera' required><input name='hallazgo_id' type='number' placeholder='ID Hallazgo'><select name='mejora_id'><option value='0'>Seleccione Mejora a Verificar</option>" + opts + "</select><textarea name='verificacion' placeholder='QUÉ VERIFICÓ - Ej: Visité estación, verifiqué GPS instalado en 3 vehículos, revisé manual firmado'></textarea><select name='cumple'><option>SI</option><option>NO</option><option>PARCIAL</option></select><input name='evidencia' placeholder='Evidencia verificada - Foto, documento, acta'><textarea name='resultado' placeholder='RESULTADO - Ej: Mejora aplicada correctamente, se mantiene seguimiento'></textarea><input name='firma' placeholder='Firma Supervisor'><button class='btn'>✅ Registrar Verificación Supervisor</button></form></div>"
+    html += "<div class='card'><h3>Resultados Verificación Supervisor</h3><table><tr><th>Fecha</th><th>Supervisor</th><th>Mejora ID</th><th>¿Cumple?</th><th>Verificación</th><th>Evidencia</th><th>Resultado</th><th>Acción</th></tr>"
+    for r in rows:
+        html += f"<tr><td>{r['fecha']}</td><td>{r['supervisor']}</td><td>{r['mejora_id']}</td><td>{r['cumple']}</td><td>{r['verificacion']}</td><td>{r['evidencia_verificada']}</td><td>{r['resultado']}</td><td><a href='/supervision/borrar/{r['id']}'>🗑️</a></td></tr>"
+    html += "</table></div>"
+    return render(html)
+
+
+@app.route("/supervision/borrar/<int:id>")
+def sup_borrar(id):
+    db = get_db()
+    db.execute("DELETE FROM supervision WHERE id=?", (id,))
+    db.commit()
+    return redirect("/supervision")
+
+
+# ============ INFORME ============
+@app.route("/informe")
+def informe():
+    db = get_db()
+    rows = db.execute("SELECT * FROM hallazgos ORDER BY id").fetchall()
+    html = (
+        "<div class='card'><h2 style='text-align:center'>CCRD - INFORME ESPECIAL V6</h2><p style='text-align:center'>Fecha: "
+        + datetime.datetime.now().strftime("%d/%m/%Y")
+        + "</p>"
+    )
+    for r in rows:
+        html += f"<h3>{r['capitulo']} - {r['titulo']}</h3><p><b>Condición:</b> {r['condicion']}</p><p><b>Criterio 1:</b> {r['criterio1']}<br><b>Criterio 2:</b> {r['criterio2']}<br><b>Criterio 3:</b> {r['criterio3']}<br><b>Criterio 4:</b> {r['criterio4']}</p><p><b>Causa:</b> {r['causa']}</p><p><b>Riesgo:</b> {r['efecto_riesgo']}</p><p><b>Recomendación:</b> {r['recomendacion']}</p><p><i>Transcripción: {r['transcripcion_textual']}</i></p><hr>"
+    html += "<h3>Plan de Mejoras y Supervisión</h3><p>Ver Menú Plan Mejoras y Supervisor para resultados de verificación.</p><button onclick='window.print()' class='btn'>🖨️ Imprimir / PDF</button> <a href='/matriz/excel' class='btn btn-gold'>⬇️ Descargar Matriz Excel</a></div>"
+    return render(html)
+
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 10000))
     app.run(host="0.0.0.0", port=port)
-    
