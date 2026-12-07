@@ -11,18 +11,11 @@
 #      python app_ccrd_v6.py -> http://127.0.0.1:5000
 # =================================================================
 import os
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DB = os.path.join(BASE_DIR, 'ccrd_v6.db')
-import os, sqlite3, hashlib, datetime, csv, io, json
-from flask import Flask, request, redirect, send_file, render_template_string, g
-try:
-    import openpyxl
-    from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
-    from openpyxl.utils import get_column_letter
-    HAS_EXCEL=True
-except: HAS_EXCEL=False
+from flask import Flask
+# Sistema: Basa94_Sistema_Auditoria_Especial_Forense
+# CCRD - Auditoría Especial Forense
+app = Flask(__name__)
 
-app=Flask(__name__)
 app.config['UPLOAD_FOLDER']='evidencias_v6'; os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 DB='ccrd_v6.db'
 
@@ -442,6 +435,13 @@ def informe():
     html+="<h3>Plan de Mejoras y Supervisión</h3><p>Ver Menú Plan Mejoras y Supervisor para resultados de verificación.</p><button onclick='window.print()' class='btn'>🖨️ Imprimir / PDF</button> <a href='/matriz/excel' class='btn btn-gold'>⬇️ Descargar Matriz Excel</a></div>"
     return render(html)
 
+# ============================================================
+# Basa94_Sistema_Auditoria_Especial_Forense - PRODUCCIÓN
+# ============================================================
+import os
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DB = os.path.join(BASE_DIR, 'basa94_auditoria_forense.db')
+
 if __name__ == '__main__':
     port = int(os.environ.get("PORT", 5000))
-    app.run(debug=False, host='0.0.0.0', port=port)
+    app.run(host='0.0.0.0', port=port, debug=False)
