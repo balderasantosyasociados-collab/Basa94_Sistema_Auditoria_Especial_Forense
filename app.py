@@ -509,11 +509,32 @@ def matriz_excel():
     ws.cell(row=row, column=2, value="TOTAL DAÑO PRESUNTO").font = Font(bold=True)
     ws.cell(row=row, column=11, value=f"=SUM(K4:K{row-1})").font = Font(bold=True, color="FF0000")
 
-    for col in range(1, 13):
-        ws.column_dimensions[get_column_letter(col)].width = 30
+        for col in range(1, 13):
+        ws.column_dimensions[get_column_letter(col)].width = 35
     ws.column_dimensions["C"].width = 48
-    ws.column_dimensions["J"].width = 42
     ws.column_dimensions["L"].width = 55
+
+    # HOJA 2 - LLENADO (Plantilla para completar conservando estructura)
+    ws_llenado = wb.create_sheet(title="LLENADO")
+    for col, h in enumerate(headers, start=1):
+        c = ws_llenado.cell(row=1, column=col, value=h)
+        c.fill = PatternFill("solid", fgColor="FFD700")
+        c.font = Font(bold=True, color="0B2C4A")
+        c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        ws_llenado.column_dimensions[get_column_letter(col)].width = 35
+
+    output = io.BytesIO()
+    wb.save(output)
+    output.seek(0)
+    nombre_archivo = f"CCRD_Matriz_Hallazgos_{datetime.datetime.now().strftime('%Y%m%d')}.xlsx"
+
+    return send_file(
+        output,
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        as_attachment=True,
+        download_name=nombre_archivo,
+    )
+
 
     thin = Side(style="thin", color="B0B0B0")
     border = Border(left=thin, right=thin, top=thin, bottom=thin)
@@ -903,4 +924,169 @@ def informe():
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 10000))
+
+    # ============ PLAN DE MEJORAS ============
+@app.route("/plan_mejoras")
+def plan_mejoras():
+    db = get_db()
+    rows = db.execute("SELECT * FROM plan_mejoras ORDER BY id DESC").fetchall()
+    html = guia("Seguimiento a las recomendaciones según la Guía de la Cámara de Cuentas: registre acción, responsable, fecha compromiso y avance.")
+    html += "<div class='card'><h3>🛠️ PLAN DE MEJORAS</h3><a href='/plan_mejoras/nuevo' class='btn'>+ Nueva Acción de Mejora</a><table><tr><th>Hallazgo</th><th>Acción Mejora</th><th>Responsable</th><th>Compromiso</th><th>Avance</th><th>Estado</th><th>Acciones</th></tr>"
+    for r in rows:
+        html += f"<tr><td>{r['hallazgo_titulo']}</td><td>{r['accion_mejora']}</td><td>{r['responsable']}</td><td>{r['fecha_compromiso']}</td><td>{r['porcentaje_avance']}%</td><td>{r['estado_mejora']}</td><td><a href='/plan_mejoras/cumplir/{r['id']}'>✅</a> | <a href='/plan_mejoras/borrar/{r['id']}'>🗑️</a></td></tr>"
+    html += "</table></div>"
+    return render(html)
+
+
+@app.route("/plan_mejoras/nuevo", methods=["GET", "POST"])
+def plan_mejoras_nuevo():
+    db = get_db()
+    if request.method == "POST":
+        hid = request.form.get("hallazgo_id") or 0
+        hrow = db.execute("SELECT titulo FROM hallazgos WHERE id=?", (hid,)).fetchone()
+        htitulo = hrow["titulo"] if hrow else request.form.get("hallazgo_titulo", "General")
+        db.execute(
+            """INSERT INTO plan_mejoras(fecha,hallazgo_id,hallazgo_titulo,accion_mejora,responsable,fecha_compromiso,estado_mejora,porcentaje_avance)
+               VALUES(?,?,?,?,?,?,?,?)""",
+            (
+                datetime.datetime.now().strftime("%Y-%m-%d"),
+                hid,
+                htitulo,
+                request.form["accion_mejora"],
+                request.form["responsable"],
+                request.form["fecha_compromiso"],
+                request.form["estado_mejora"],
+                int(request.form.get("porcentaje_avance") or 0),
+            ),
+        )
+        db.commit()
+        return redirect("/plan_mejoras")
+    sel_id = request.args.get("hallazgo_id", "")
+    hallazgos_list = db.execute("SELECT id, titulo FROM hallazgos ORDER BY id").fetchall()
+    opts = "".join([f"<option value='{h['id']}' {'selected' if str(h['id'])==str(sel_id) else ''}>{h['titulo']}</option>" for h in hallazgos_list])
+    return render(f"""<div class='card'><h3>🛠️ Nueva Acción del Plan de Mejoras</h3><form method='POST'>
+    <label>Hallazgo Asociado:</label><select name='hallazgo_id'>{opts}</select>
+    <textarea name='accion_mejora' placeholder='Acción de mejora a implementar' required></textarea>
+    <input name='responsable' placeholder='Cargo / Responsable de ejecutar' required>
+    <label>Fecha Compromiso:</label><input type='date' name='fecha_compromiso' required>
+    <select name='estado_mejora'><option value='Pendiente'>Pendiente</option><option value='En Proceso'>En Proceso</option><option value='Cumplida'>Cumplida</option></select>
+    <input type='number' name='porcentaje_avance' min='0' max='100' value='0' placeholder='% Avance'>
+    <button class='btn'>💾 Guardar Acción de Mejora</button></form></div>""")
+
+
+@app.route("/plan_mejoras/cumplir/<int:id>")
+def plan_mejoras_cumplir(id):
+    db = get_db()
+    db.execute("UPDATE plan_mejoras SET estado_mejora='Cumplida', porcentaje_avance=100, fecha_real=? WHERE id=?", (datetime.datetime.now().strftime("%Y-%m-%d"), id))
+    db.commit()
+    return redirect("/plan_mejoras")
+
+
+@app.route("/plan_mejoras/borrar/<int:id>")
+def plan_mejoras_borrar(id):
+    db = get_db()
+    db.execute("DELETE FROM plan_mejoras WHERE id=?", (id,))
+    db.commit()
+    return redirect("/plan_mejoras")
+
+
+# ============ SUPERVISOR VERIFICACIÓN ============
+@app.route("/supervision", methods=["GET", "POST"])
+def supervision():
+    db = get_db()
+    if request.method == "POST":
+        db.execute(
+            """INSERT INTO supervision(fecha,supervisor,hallazgo_id,mejora_id,verificacion,cumple,evidencia_verificada,resultado,firma_supervisor)
+               VALUES(?,?,?,?,?,?,?,?,?)""",
+            (
+                datetime.datetime.now().strftime("%Y-%m-%d"),
+                request.form["supervisor"],
+                request.form.get("hallazgo_id") or 0,
+                request.form.get("mejora_id") or 0,
+                request.form["verificacion"],
+                request.form["cumple"],
+                request.form["evidencia_verificada"],
+                request.form["resultado"],
+                request.form["firma_supervisor"],
+            ),
+        )
+        db.commit()
+        return redirect("/supervision")
+    rows = db.execute("SELECT * FROM supervision ORDER BY id DESC").fetchall()
+    hallazgos_list = db.execute("SELECT id, titulo FROM hallazgos ORDER BY id").fetchall()
+    opts = "".join([f"<option value='{h['id']}'>{h['titulo']}</option>" for h in hallazgos_list])
+    html = guia("Control de calidad y verificación en campo por el Supervisor conforme a la Guía de la Cámara de Cuentas.")
+    html += f"""<div class='card'><h3>👁️ VERIFICACIÓN DEL SUPERVISOR</h3><form method='POST'>
+    <input name='supervisor' placeholder='Nombre del Supervisor' required>
+    <select name='hallazgo_id'>{opts}</select>
+    <textarea name='verificacion' placeholder='Detalle de la verificación realizada' required></textarea>
+    <select name='cumple'><option value='Sí Cumple'>Sí Cumple</option><option value='Parcial'>Parcial</option><option value='No Cumple'>No Cumple</option></select>
+    <input name='evidencia_verificada' placeholder='Documento o evidencia física revisada'>
+    <input name='resultado' placeholder='Conclusión del Supervisor'>
+    <input name='firma_supervisor' placeholder='Firma / Código Supervisor'>
+    <button class='btn'>💾 Registrar Verificación</button></form></div>"""
+    html += "<div class='card'><table><tr><th>Fecha</th><th>Supervisor</th><th>Verificación</th><th>Cumple</th><th>Evidencia</th><th>Resultado</th></tr>"
+    for r in rows:
+        html += f"<tr><td>{r['fecha']}</td><td>{r['supervisor']}</td><td>{r['verificacion']}</td><td><b>{r['cumple']}</b></td><td>{r['evidencia_verificada']}</td><td>{r['resultado']}</td></tr>"
+    html += "</table></div>"
+    return render(html)
+
+
+# ============ SATISFACCIÓN ============
+@app.route("/satisfaccion", methods=["GET", "POST"])
+def satisfaccion():
+    db = get_db()
+    if request.method == "POST":
+        c1 = int(request.form["claridad_informe"])
+        c2 = int(request.form["trato_auditor"])
+        c3 = int(request.form["tiempo_respuesta"])
+        c4 = int(request.form["utilidad_recomendaciones"])
+        prom = (c1 + c2 + c3 + c4) / 4.0
+        gen = "Alta" if prom >= 4 else ("Media" if prom >= 3 else "Baja")
+        db.execute(
+            """INSERT INTO satisfaccion(fecha,encuestado,cargo,claridad_informe,trato_auditor,tiempo_respuesta,utilidad_recomendaciones,comentario,satisfaccion_general)
+               VALUES(?,?,?,?,?,?,?,?,?)""",
+            (datetime.datetime.now().strftime("%Y-%m-%d"), request.form["encuestado"], request.form["cargo"], c1, c2, c3, c4, request.form["comentario"], gen),
+        )
+        db.commit()
+        return redirect("/satisfaccion")
+    rows = db.execute("SELECT * FROM satisfaccion ORDER BY id DESC").fetchall()
+    html = """<div class='card'><h3>😊 ENCUESTA DE SATISFACCIÓN DEL AUDITADO</h3><form method='POST'>
+    <input name='encuestado' placeholder='Nombre del Encuestado' required>
+    <input name='cargo' placeholder='Cargo en la Entidad' required>
+    <label>Claridad del Informe (1 a 5):</label><input type='number' name='claridad_informe' min='1' max='5' value='5' required>
+    <label>Trato y Objetividad del Auditor (1 a 5):</label><input type='number' name='trato_auditor' min='1' max='5' value='5' required>
+    <label>Tiempo de Respuesta (1 a 5):</label><input type='number' name='tiempo_respuesta' min='1' max='5' value='5' required>
+    <label>Utilidad de las Recomendaciones (1 a 5):</label><input type='number' name='utilidad_recomendaciones' min='1' max='5' value='5' required>
+    <textarea name='comentario' placeholder='Observaciones o sugerencias'></textarea>
+    <button class='btn'>💾 Guardar Encuesta</button></form></div>"""
+    html += "<div class='card'><table><tr><th>Fecha</th><th>Encuestado</th><th>Cargo</th><th>Nivel</th><th>Comentario</th></tr>"
+    for r in rows:
+        html += f"<tr><td>{r['fecha']}</td><td>{r['encuestado']}</td><td>{r['cargo']}</td><td><b>{r['satisfaccion_general']}</b></td><td>{r['comentario']}</td></tr>"
+    html += "</table></div>"
+    return render(html)
+
+
+# ============ INFORME CONSOLIDADO ============
+@app.route("/informe")
+def informe():
+    db = get_db()
+    hallazgos_list = db.execute("SELECT * FROM hallazgos ORDER BY id").fetchall()
+    total = sum(h["monto"] or 0 for h in hallazgos_list)
+    html = f"""<div class='card'>
+    <h2>📄 INFORME DE AUDITORÍA ESPECIAL FORENSE (CCRD)</h2>
+    <p><b>Fecha de emisión:</b> {datetime.datetime.now().strftime('%d/%m/%Y')} | <b>Marco Normativo:</b> Guía de Auditoría de la Cámara de Cuentas de la República Dominicana (CCRD) y Ley 10-04.</p>
+    <p><b>Total Daño Patrimonial Presunto:</b> <b style='color:red'>RD$ {total:,.2f}</b></p>
+    <button onclick='window.print()' class='btn btn-blue'>🖨️ Imprimir / Guardar PDF</button>
+    <a href='/matriz/excel' class='btn'>⬇️ Exportar Matriz Excel</a><hr>"""
+    for h in hallazgos_list:
+        html += f"""<div style='margin-bottom:18px;padding:12px;border-left:4px solid #0B2C4A;background:#fafafa'>
+        <h4>{h['capitulo']} — {h['titulo']}</h4>
+        <p><b>Condición:</b> {h['condicion']}</p>
+        <p><b>Criterios:</b> {h['criterio1']} | {h['criterio2']} | {h['criterio3']} | {h['criterio4']}</p>
+        <p><b>Causa:</b> {h['causa']}</p>
+        <p><b>Efecto / Riesgo:</b> {h['efecto_riesgo']}</p>
+        <p><b>Recomendación:</b> {h['recomendacion']}</p>
+        <p><b>Monto Observado:</b> RD$ {(h['monto'] or 0):,.2f}</p>
+
     app.run(host="0.0.0.0", port=port)
