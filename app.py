@@ -512,3 +512,10 @@ def matriz_excel():
     for col in range(1, 13):
         ws.column_dimensions[get_column_letter(col)].width = 48
     ws.column_dimensions["C"].width =
+
+ws.column_dimensions["C"].width = 48
+
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", 10000))
+    app.run(host="0.0.0.0", port=port)
+    
