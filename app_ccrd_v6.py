@@ -10,6 +10,9 @@
 # Run: pip install flask openpyxl
 #      python app_ccrd_v6.py -> http://127.0.0.1:5000
 # =================================================================
+import os
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DB = os.path.join(BASE_DIR, 'ccrd_v6.db')
 import os, sqlite3, hashlib, datetime, csv, io, json
 from flask import Flask, request, redirect, send_file, render_template_string, g
 try:
@@ -439,6 +442,6 @@ def informe():
     html+="<h3>Plan de Mejoras y Supervisión</h3><p>Ver Menú Plan Mejoras y Supervisor para resultados de verificación.</p><button onclick='window.print()' class='btn'>🖨️ Imprimir / PDF</button> <a href='/matriz/excel' class='btn btn-gold'>⬇️ Descargar Matriz Excel</a></div>"
     return render(html)
 
-if __name__=='__main__':
-    print("="*60); print("CCRD V6 - http://127.0.0.1:5000"); print("="*60)
-    app.run(debug=True, host='0.0.0.0', port=5000)
+if __name__ == '__main__':
+    port = int(os.environ.get("PORT", 5000))
+    app.run(debug=False, host='0.0.0.0', port=port)
