@@ -16,6 +16,11 @@ from flask import Flask
 # CCRD - Auditoría Especial Forense
 app = Flask(__name__)
 
+import sqlite3
+import os
+from flask import Flask
+# ... tus demás importaciones
+
 app.config['UPLOAD_FOLDER']='evidencias_v6'; os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 DB='ccrd_v6.db'
 
