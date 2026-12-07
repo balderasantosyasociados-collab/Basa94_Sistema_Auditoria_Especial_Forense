@@ -1,3 +1,4 @@
-flask opnepyxl
-Streamlit
-pandas
+Flask
+openpyxl
+gunicorn
+Werkzeug
